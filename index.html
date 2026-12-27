@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shipment Tracker Demo</title>
+<style>
+  :root{--navy:#0B1F3A;--teal:#00A6A6;--bg:#F4F7FA;--card:#fff;--muted:#5A6B7D}
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--navy)}
+  header{background:var(--navy);color:#fff;padding:28px 20px} header h1{margin:0 0 6px;font-size:26px} header p{margin:0;color:#C7D5E4;max-width:720px}
+  main{max-width:980px;margin:24px auto;padding:0 16px 40px}
+  .bar{display:flex;gap:10px;margin-bottom:16px} .bar input{flex:1;padding:12px;border:1px solid #CBD6E2;border-radius:9px;font-size:15px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px} @media(max-width:760px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border-radius:14px;padding:18px;box-shadow:0 2px 10px rgba(11,31,58,.08)}
+  .ref{font-weight:800;font-size:17px}.route{color:var(--muted);font-size:14px;margin:2px 0 10px}
+  .track{height:9px;background:#E6EDF3;border-radius:99px;overflow:hidden}.fill{height:100%;background:var(--teal)}
+  .meta{display:flex;justify-content:space-between;font-size:13px;margin-top:8px}
+  .late{color:#9B1C1C;font-weight:700}.ontime{color:#006B6B;font-weight:700}
+  ol.timeline{margin:14px 0 4px;padding-left:20px;font-size:14px} ol.timeline li{padding:3px 0;color:var(--muted)}
+  ol.timeline li.done{color:var(--navy);font-weight:600} ol.timeline li.current{color:#006B6B;font-weight:800}
+  select{width:100%;padding:9px;border:1px solid #CBD6E2;border-radius:8px;margin-top:10px}
+  button{margin-top:10px;width:100%;padding:11px;border:0;border-radius:9px;background:var(--navy);color:#fff;font-weight:700;cursor:pointer}
+  .wa{background:#E7F6EC;border-radius:10px;padding:12px;font-size:14px;white-space:pre-wrap;margin-top:12px;display:none}
+  footer{max-width:980px;margin:0 auto;padding:0 16px 30px;color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Shipment Tracker</h1>
+  <p>One screen for every shipment: where it is, whether it is late, and a ready-to-send WhatsApp update for the customer. Demo data is fictional.</p>
+</header>
+<main>
+  <div class="bar"><input id="q" placeholder="Search by reference, customer, route or status…"></div>
+  <div class="grid" id="list"></div>
+</main>
+<footer>Demo only — no live carrier data. In production, stages would be updated by the operations team or fed from carrier / clearing-agent events, and the WhatsApp message sent through the WhatsApp Business API.</footer>
+<script src="tracker.js"></script>
+<script>
+const today = new Date().toISOString().slice(0,10);
+let shipments = [
+  {ref:'SHP-1001', customer:'Nairobi Retail Ltd', origin:'Guangzhou', destination:'Nairobi', stage:'Customs clearance', eta:today},
+  {ref:'SHP-1002', customer:'Kampala Hardware', origin:'Mombasa', destination:'Kampala', stage:'In transit', eta:'2027-01-03'},
+  {ref:'SHP-1003', customer:'Goma Trading', origin:'Dar es Salaam', destination:'Goma', stage:'At port / border', eta:'2026-12-24'},
+  {ref:'SHP-1004', customer:'Lubumbashi Salon Supplies', origin:'Lusaka', destination:'Lubumbashi', stage:'Delivered', eta:'2026-12-20'}
+];
+const list = document.getElementById('list');
+function render(){
+  const rows = ShipmentTracker.search(shipments, document.getElementById('q').value);
+  list.innerHTML = rows.map(s=>{
+    const late = ShipmentTracker.isLate(s, today);
+    const idx = ShipmentTracker.STAGES.indexOf(s.stage);
+    const timeline = ShipmentTracker.STAGES.map((st,i)=>
+      '<li class="'+(i<idx?'done':i===idx?'current':'')+'">'+st+'</li>').join('');
+    const options = ShipmentTracker.STAGES.map(st=>
+      '<option '+(st===s.stage?'selected':'')+'>'+st+'</option>').join('');
+    return '<section class="card">'
+      +'<div class="ref">'+s.ref+' — '+s.customer+'</div>'
+      +'<div class="route">'+s.origin+' → '+s.destination+'</div>'
+      +'<div class="track"><div class="fill" style="width:'+ShipmentTracker.progress(s)+'%"></div></div>'
+      +'<div class="meta"><span>'+s.stage+' · '+ShipmentTracker.progress(s)+'%</span>'
+      +'<span class="'+(late?'late':'ontime')+'">'+(s.stage==='Delivered'?'Delivered':late?'LATE — ETA was '+s.eta:'ETA '+s.eta)+'</span></div>'
+      +'<ol class="timeline">'+timeline+'</ol>'
+      +'<select data-ref="'+s.ref+'">'+options+'</select>'
+      +'<button data-wa="'+s.ref+'">Preview WhatsApp update</button>'
+      +'<div class="wa" id="wa-'+s.ref+'"></div>'
+      +'</section>';
+  }).join('') || '<p>No shipments match that search.</p>';
+  list.querySelectorAll('select').forEach(sel=>sel.addEventListener('change',()=>{
+    const s = shipments.find(x=>x.ref===sel.dataset.ref); s.stage = sel.value; render();
+  }));
+  list.querySelectorAll('button[data-wa]').forEach(btn=>btn.addEventListener('click',()=>{
+    const s = shipments.find(x=>x.ref===btn.dataset.wa);
+    const box = document.getElementById('wa-'+s.ref);
+    box.textContent = ShipmentTracker.whatsappMessage(s);
+    box.style.display = 'block';
+  }));
+}
+document.getElementById('q').addEventListener('input', render);
+render();
+</script>
+</body>
+</html>
